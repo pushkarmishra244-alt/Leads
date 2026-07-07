@@ -2,6 +2,9 @@ import { neon } from '@neondatabase/serverless';
 import fs from 'fs';
 import path from 'path';
 import { Lead, Campaign, MessageTemplate } from './src/types.js';
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const DATA_FILE = path.join(process.cwd(), "data.json");
