@@ -1,0 +1,8 @@
+{
+  "name": "Local Business Lead Extractor & Outreach CRM",
+  "description": "Extract local business leads using AI and Google Search grounding, manage outreach campaigns, and track leads in a built-in CRM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
