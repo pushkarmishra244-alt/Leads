@@ -4,14 +4,56 @@ import Dashboard from "./components/Dashboard";
 import LeadExtractor from "./components/LeadExtractor";
 import CrmPortal from "./components/CrmPortal";
 import TemplateManager from "./components/TemplateManager";
+import LoginPage from "./components/LoginPage";
 import { 
   Users, Layers, Send, FileText, LayoutDashboard, Plus, 
   MapPin, Phone, Mail, Link as LinkIcon, Loader2, RefreshCw, Sparkles,
-  ChevronDown, User, Settings, Shield, Bell, Check
+  ChevronDown, User, Settings, Shield, Bell, Check, LogOut
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
 export default function App() {
+  // Authentication states
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem("outbound_token"));
+  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(() => localStorage.getItem("outbound_email"));
+
+  // Log in and out handlers
+  const handleLoginSuccess = (newToken: string, email: string) => {
+    localStorage.setItem("outbound_token", newToken);
+    localStorage.setItem("outbound_email", email);
+    setToken(newToken);
+    setCurrentUserEmail(email);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("outbound_token");
+    localStorage.removeItem("outbound_email");
+    setToken(null);
+    setCurrentUserEmail(null);
+    setShowProfileDropdown(false);
+  };
+
+  // Authenticated fetch wrapper to include bearer token
+  const authFetch = (url: string, options: RequestInit = {}) => {
+    const headers = new Headers(options.headers || {});
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    return fetch(url, { ...options, headers });
+  };
+
+  // Helper to parse user details
+  const getUsernameFromEmail = (email: string | null) => {
+    if (!email) return "Lead Specialist";
+    const namePart = email.split("@")[0];
+    if (namePart.toLowerCase().startsWith("pushkar")) return "Pushkar Mishra";
+    if (namePart.toLowerCase().startsWith("ravi")) return "Ravi Kumar";
+    return namePart.charAt(0).toUpperCase() + namePart.slice(1);
+  };
+
+  const userDisplayName = getUsernameFromEmail(currentUserEmail);
+  const userInitials = userDisplayName.charAt(0).toUpperCase();
+
   // Navigation active tab
   const [activeTab, setActiveTab] = useState<'dashboard' | 'extractor' | 'crm' | 'templates'>('dashboard');
 
@@ -47,7 +89,7 @@ export default function App() {
     }
     try {
       console.log("[OutboundAI] Fetching leads...");
-      const leadsRes = await fetch("/api/leads").then((r) => {
+      const leadsRes = await authFetch("/api/leads").then((r) => {
         if (!r.ok) throw new Error(`Leads fetch failed with status ${r.status}`);
         return r.json();
       }).catch(err => {
@@ -56,7 +98,7 @@ export default function App() {
       });
 
       console.log("[OutboundAI] Fetching campaigns...");
-      const campaignsRes = await fetch("/api/campaigns").then((r) => {
+      const campaignsRes = await authFetch("/api/campaigns").then((r) => {
         if (!r.ok) throw new Error(`Campaigns fetch failed with status ${r.status}`);
         return r.json();
       }).catch(err => {
@@ -65,7 +107,7 @@ export default function App() {
       });
 
       console.log("[OutboundAI] Fetching templates...");
-      const templatesRes = await fetch("/api/templates").then((r) => {
+      const templatesRes = await authFetch("/api/templates").then((r) => {
         if (!r.ok) throw new Error(`Templates fetch failed with status ${r.status}`);
         return r.json();
       }).catch(err => {
@@ -74,7 +116,7 @@ export default function App() {
       });
 
       console.log("[OutboundAI] Fetching stats...");
-      const statsRes = await fetch("/api/stats").then((r) => {
+      const statsRes = await authFetch("/api/stats").then((r) => {
         if (!r.ok) throw new Error(`Stats fetch failed with status ${r.status}`);
         return r.json();
       }).catch(err => {
@@ -123,8 +165,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetchAllData(true);
-  }, []);
+    if (token) {
+      fetchAllData(true);
+    }
+  }, [token]);
 
   // Poll for background extraction status updates if any campaign is actively extracting
   useEffect(() => {
@@ -141,7 +185,7 @@ export default function App() {
   // Handlers for Lead CRM Portals
   const handleUpdateLeadStatus = async (leadId: string, status: Lead['status'], notes?: string) => {
     try {
-      const response = await fetch(`/api/leads/${leadId}/status`, {
+      const response = await authFetch(`/api/leads/${leadId}/status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, notes })
@@ -165,7 +209,7 @@ export default function App() {
     setCampaigns((prev) => prev.map((c) => c.id === campaignId ? { ...c, status: "Extracting" } : c));
     
     try {
-      const response = await fetch(`/api/campaigns/${campaignId}/extract`, {
+      const response = await authFetch(`/api/campaigns/${campaignId}/extract`, {
         method: "POST"
       });
       if (!response.ok) {
@@ -192,7 +236,7 @@ export default function App() {
     requiresWhatsapp?: boolean
   ) => {
     try {
-      const response = await fetch("/api/campaigns", {
+      const response = await authFetch("/api/campaigns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -220,7 +264,7 @@ export default function App() {
   // Delete prospecting campaign
   const handleDeleteCampaign = async (id: string) => {
     try {
-      const response = await fetch(`/api/campaigns/${id}`, {
+      const response = await authFetch(`/api/campaigns/${id}`, {
         method: "DELETE"
       });
       if (response.ok) {
@@ -237,7 +281,7 @@ export default function App() {
   // Delete dynamic lead/prospect
   const handleDeleteLead = async (id: string) => {
     try {
-      const response = await fetch(`/api/leads/${id}`, {
+      const response = await authFetch(`/api/leads/${id}`, {
         method: "DELETE"
       });
       if (response.ok) {
@@ -254,7 +298,7 @@ export default function App() {
   // Add outreach template
   const handleAddTemplate = async (templateData: Omit<MessageTemplate, 'id'> & { id?: string }) => {
     try {
-      const response = await fetch("/api/templates", {
+      const response = await authFetch("/api/templates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(templateData)
@@ -270,7 +314,7 @@ export default function App() {
   // Delete template
   const handleDeleteTemplate = async (templateId: string) => {
     try {
-      const response = await fetch(`/api/templates/${templateId}`, {
+      const response = await authFetch(`/api/templates/${templateId}`, {
         method: "DELETE"
       });
       if (response.ok) {
@@ -284,7 +328,7 @@ export default function App() {
   // Outreach Simulator trigger (Returns target URL links)
   const handleTriggerOutreach = async (leadId: string, templateId: string, status: string) => {
     try {
-      const response = await fetch("/api/outreach/simulate", {
+      const response = await authFetch("/api/outreach/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ leadId, templateId, outreachStatus: status })
@@ -305,7 +349,7 @@ export default function App() {
     if (!manualName) return;
     setAddingLead(true);
     try {
-      const response = await fetch("/api/leads", {
+      const response = await authFetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -338,6 +382,10 @@ export default function App() {
       setAddingLead(false);
     }
   };
+
+  if (!token) {
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
 
   return (
     <div className="flex h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden" id="app-root">
@@ -388,10 +436,10 @@ export default function App() {
         <div className="p-6 border-t border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shadow-md shadow-blue-500/20 border border-blue-400/20">
-              M
+              {userInitials}
             </div>
             <div className="text-xs">
-              <p className="font-semibold text-slate-100">Manu</p>
+              <p className="font-semibold text-slate-100">{userDisplayName}</p>
               <p className="text-blue-400 font-semibold flex items-center gap-1 text-[10px]">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
                 Lead Specialist
@@ -444,13 +492,13 @@ export default function App() {
                 onClick={() => setShowProfileDropdown(!showProfileDropdown)}
                 className="flex items-center gap-1.5 sm:gap-2.5 p-1 sm:p-1.5 sm:pr-3 hover:bg-slate-50 border border-slate-200 rounded-full transition-all cursor-pointer active:scale-95 shrink-0"
                 id="btn-header-profile"
-                title="View Manu's active workspace session"
+                title={`View ${userDisplayName}'s active workspace session`}
               >
                 <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shadow-md shadow-blue-500/15 border border-blue-400/15 shrink-0">
-                  M
+                  {userInitials}
                 </div>
                 <div className="hidden lg:block text-left text-xs shrink-0">
-                  <p className="font-semibold text-slate-800 leading-tight">Manu</p>
+                  <p className="font-semibold text-slate-800 leading-tight">{userDisplayName}</p>
                   <p className="text-[10px] text-slate-400 font-medium leading-none mt-0.5">Lead Specialist</p>
                 </div>
                 <ChevronDown className={`hidden sm:block h-4 w-4 text-slate-400 transition-transform duration-200 ${showProfileDropdown ? 'rotate-180' : ''}`} />
@@ -475,11 +523,11 @@ export default function App() {
                       {/* Dropdown Header */}
                       <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
                         <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white font-bold text-base shadow-sm">
-                          M
+                          {userInitials}
                         </div>
                         <div>
-                          <h4 className="text-sm font-bold text-slate-800">Manu</h4>
-                          <p className="text-[10px] text-slate-400 font-medium">pushkarmishra07922@gmail.com</p>
+                          <h4 className="text-sm font-bold text-slate-800">{userDisplayName}</h4>
+                          <p className="text-[10px] text-slate-400 font-medium">{currentUserEmail}</p>
                           <span className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded mt-1 border border-emerald-100">
                             <span className="w-1 h-1 rounded-full bg-emerald-500 animate-pulse" />
                             Active Lead Specialist Session
@@ -538,6 +586,18 @@ export default function App() {
                           <span>API Engines</span>
                           <span className="font-bold text-slate-600">Gemini-3.5-Flash</span>
                         </div>
+                      </div>
+
+                      {/* Sign Out Action */}
+                      <div className="pt-2 border-t border-slate-100">
+                        <button
+                          onClick={handleLogout}
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer font-semibold text-xs"
+                          id="btn-logout"
+                        >
+                          <span>Sign Out of Session</span>
+                          <LogOut className="h-4 w-4" />
+                        </button>
                       </div>
                     </motion.div>
                   </>

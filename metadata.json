@@ -1,6 +1,6 @@
 {
   "name": "Local Business Lead Extractor & Outreach CRM",
-  "description": "Extract local business leads using AI and Google Search grounding, manage outreach campaigns, and track leads in a built-in CRM.",
+  "description": "Secure, enterprise-grade AI local business lead extractor and outreach CRM protected by authorized Google OAuth login controls.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
