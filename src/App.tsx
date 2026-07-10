@@ -251,6 +251,25 @@ export default function App() {
     return false;
   };
 
+  // Bulk delete dynamic leads/prospects
+  const handleDeleteLeadsBulk = async (ids: string[]) => {
+    try {
+      const response = await fetch("/api/leads/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids })
+      });
+      if (response.ok) {
+        setLeads((prev) => prev.filter((l) => !ids.includes(l.id)));
+        await fetchAllData(false);
+        return true;
+      }
+    } catch (e) {
+      console.error("Error bulk deleting leads:", e);
+    }
+    return false;
+  };
+
   // Add outreach template
   const handleAddTemplate = async (templateData: Omit<MessageTemplate, 'id'> & { id?: string }) => {
     try {
@@ -615,6 +634,7 @@ export default function App() {
                   refreshStats={() => fetchAllData(false)}
                   onAddManualLead={() => setShowAddLead(true)}
                   onDeleteLead={handleDeleteLead}
+                  onDeleteLeadsBulk={handleDeleteLeadsBulk}
                   refreshing={refreshing}
                 />
               )}

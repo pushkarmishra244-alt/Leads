@@ -17,6 +17,7 @@ interface CrmPortalProps {
   refreshStats: () => void;
   onAddManualLead?: () => void;
   onDeleteLead?: (id: string) => Promise<boolean>;
+  onDeleteLeadsBulk?: (ids: string[]) => Promise<boolean>;
   refreshing?: boolean;
 }
 
@@ -29,6 +30,7 @@ export default function CrmPortal({
   refreshStats,
   onAddManualLead,
   onDeleteLead,
+  onDeleteLeadsBulk,
   refreshing = false
 }: CrmPortalProps) {
   // Search and filter states
@@ -54,6 +56,11 @@ export default function CrmPortal({
   
   // Custom delete confirmation state
   const [leadToDelete, setLeadToDelete] = useState<{ id: string; name: string } | null>(null);
+
+  // Bulk delete confirmation states
+  const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
+  const [bulkDeleteType, setBulkDeleteType] = useState<'filtered' | 'all'>('filtered');
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // AI generation states
   const [generatingAi, setGeneratingAi] = useState<Record<string, boolean>>({});
@@ -211,6 +218,19 @@ export default function CrmPortal({
     setLeadToDelete(null);
   };
 
+  const handleConfirmBulkDelete = async () => {
+    if (!onDeleteLeadsBulk) return;
+    setBulkDeleting(true);
+    const idsToDelete = bulkDeleteType === 'filtered' 
+      ? filteredLeads.map(l => l.id) 
+      : leads.map(l => l.id);
+    
+    await onDeleteLeadsBulk(idsToDelete);
+    setBulkDeleting(false);
+    setShowBulkDeleteModal(false);
+    refreshStats();
+  };
+
   // Helper for Status color classes
   const getStatusBadgeClass = (status: Lead['status']) => {
     switch (status) {
@@ -274,6 +294,20 @@ export default function CrmPortal({
               <RefreshCw className={`h-3.5 w-3.5 text-blue-600 ${refreshing ? 'animate-spin' : ''}`} />
               Refresh
             </button>
+            {onDeleteLeadsBulk && leads.length > 0 && (
+              <button
+                onClick={() => {
+                  setBulkDeleteType('filtered');
+                  setShowBulkDeleteModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs rounded-lg transition-all cursor-pointer shadow-xs active:scale-95"
+                id="btn-crm-delete-all"
+                title="Bulk delete option for leads"
+              >
+                <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                Delete All
+              </button>
+            )}
             <div className="flex items-center gap-2 text-[10px] uppercase font-bold bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg border border-blue-100">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>Links Active</span>
@@ -958,6 +992,108 @@ export default function CrmPortal({
                   id="btn-confirm-delete-lead"
                 >
                   Delete Prospect
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Custom Bulk Delete Confirmation Modal */}
+      <AnimatePresence>
+        {showBulkDeleteModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowBulkDeleteModal(false)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs"
+            />
+            
+            {/* Modal Box */}
+            <motion.div
+              initial={{ scale: 0.95, y: 15, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              exit={{ scale: 0.95, y: 15, opacity: 0 }}
+              transition={{ type: "spring", duration: 0.3 }}
+              className="relative bg-white border border-slate-200 rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4"
+            >
+              <div className="flex items-center gap-3 text-rose-600">
+                <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center border border-rose-100 shrink-0">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Bulk Delete Prospects</h3>
+                  <p className="text-xs text-slate-400">Remove multiple leads at once. This action cannot be undone.</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Choose deletion scope</label>
+                
+                <div className="space-y-2">
+                  <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                    bulkDeleteType === 'filtered' ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200 hover:bg-slate-50'
+                  }`}>
+                    <input 
+                      type="radio" 
+                      name="bulkDeleteScope" 
+                      checked={bulkDeleteType === 'filtered'}
+                      onChange={() => setBulkDeleteType('filtered')}
+                      className="mt-1 text-rose-600 focus:ring-rose-500 h-4 w-4"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">Delete currently filtered leads ({filteredLeads.length})</span>
+                      <span className="text-[11px] text-slate-500">Only remove the {filteredLeads.length} leads that match your current search and filters.</span>
+                    </div>
+                  </label>
+
+                  <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                    bulkDeleteType === 'all' ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200 hover:bg-slate-50'
+                  }`}>
+                    <input 
+                      type="radio" 
+                      name="bulkDeleteScope" 
+                      checked={bulkDeleteType === 'all'}
+                      onChange={() => setBulkDeleteType('all')}
+                      className="mt-1 text-rose-600 focus:ring-rose-500 h-4 w-4"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">Delete all leads in database ({leads.length})</span>
+                      <span className="text-[11px] text-slate-500">Completely wipe all {leads.length} leads in the system.</span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-100 rounded-lg p-3">
+                You are about to permanently delete <span className="font-bold text-slate-800">{bulkDeleteType === 'filtered' ? filteredLeads.length : leads.length}</span> prospects. Any associated campaign records will be automatically updated.
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  onClick={() => setShowBulkDeleteModal(false)}
+                  disabled={bulkDeleting}
+                  className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleConfirmBulkDelete}
+                  disabled={bulkDeleting || (bulkDeleteType === 'filtered' ? filteredLeads.length === 0 : leads.length === 0)}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  id="btn-confirm-bulk-delete"
+                >
+                  {bulkDeleting ? (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      Deleting...
+                    </>
+                  ) : (
+                    "Delete Selected Prospects"
+                  )}
                 </button>
               </div>
             </motion.div>

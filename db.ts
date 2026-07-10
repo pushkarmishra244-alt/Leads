@@ -360,6 +360,89 @@ export async function deleteLead(id: string): Promise<boolean> {
   return true;
 }
 
+export async function deleteLeadsBulk(ids: string[]): Promise<boolean> {
+  if (isNeonEnabled() && sql) {
+    try {
+      // 1. Delete from leads table
+      await sql`DELETE FROM leads WHERE id = ANY(${ids})`;
+
+      // 2. Remove these leads from any campaign's leads array and update campaign counts
+      const campaignsRows = await sql`SELECT * FROM campaigns`;
+      const campaigns = campaignsRows.map(mapCampaignFromDb);
+
+      for (const campaign of campaigns) {
+        const campaignLeads = campaign.leads || [];
+        const initialLength = campaignLeads.length;
+        const updatedLeads = campaignLeads.filter((l: any) => {
+          const lid = typeof l === 'string' ? l : (l && l.id);
+          return lid && !ids.includes(lid);
+        });
+
+        if (updatedLeads.length !== initialLength) {
+          const leadsCount = updatedLeads.length;
+          const remainingLeadIds = updatedLeads.map((l: any) => typeof l === 'string' ? l : l.id);
+          let contactedCount = 0;
+          let interestedCount = 0;
+          let convertedCount = 0;
+          
+          if (remainingLeadIds.length > 0) {
+            const activeLeads = await sql`SELECT id, status FROM leads WHERE id = ANY(${remainingLeadIds})`;
+            contactedCount = activeLeads.filter((l: any) => l.status === "Contacted" || l.status === "Interested" || l.status === "Converted").length;
+            interestedCount = activeLeads.filter((l: any) => l.status === "Interested" || l.status === "Converted").length;
+            convertedCount = activeLeads.filter((l: any) => l.status === "Converted").length;
+          }
+
+          const leadsJson = JSON.stringify(updatedLeads);
+
+          await sql`
+            UPDATE campaigns SET
+              leads_count = ${leadsCount},
+              contacted_count = ${contactedCount},
+              interested_count = ${interestedCount},
+              converted_count = ${convertedCount},
+              leads = ${leadsJson}
+            WHERE id = ${campaign.id}
+          `;
+        }
+      }
+    } catch (e) {
+      console.error("Neon deleteLeadsBulk failed, using local fallback:", e);
+    }
+  }
+
+  // Always keep local fallback in sync
+  const file = readLocalFile();
+  file.leads = file.leads.filter(l => !ids.includes(l.id));
+
+  // Sync campaigns in fallback file
+  if (file.campaigns && Array.isArray(file.campaigns)) {
+    file.campaigns = file.campaigns.map((camp: any) => {
+      const campaignLeads = camp.leads || [];
+      const updatedLeads = campaignLeads.filter((l: any) => {
+        const lid = typeof l === 'string' ? l : (l && l.id);
+        return lid && !ids.includes(lid);
+      });
+      
+      if (updatedLeads.length !== campaignLeads.length) {
+        const remainingIds = updatedLeads.map((l: any) => typeof l === 'string' ? l : l.id);
+        const activeLeads = file.leads.filter(l => remainingIds.includes(l.id));
+        return {
+          ...camp,
+          leads: updatedLeads,
+          leadsCount: updatedLeads.length,
+          contactedCount: activeLeads.filter((l: any) => l.status === "Contacted" || l.status === "Interested" || l.status === "Converted").length,
+          interestedCount: activeLeads.filter((l: any) => l.status === "Interested" || l.status === "Converted").length,
+          convertedCount: activeLeads.filter((l: any) => l.status === "Converted").length,
+        };
+      }
+      return camp;
+    });
+  }
+
+  writeLocalFile(file);
+  return true;
+}
+
 // CAMPAIGNS
 export async function getCampaigns(): Promise<Campaign[]> {
   if (isNeonEnabled() && sql) {

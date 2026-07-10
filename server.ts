@@ -9,6 +9,7 @@ import {
   getLeads,
   saveLead,
   deleteLead,
+  deleteLeadsBulk,
   getCampaigns,
   saveCampaign,
   deleteCampaign,
@@ -84,6 +85,17 @@ app.post("/api/leads", async (req, res) => {
 app.delete("/api/leads/:id", async (req, res) => {
   const { id } = req.params;
   await deleteLead(id);
+  res.json({ success: true });
+});
+
+// Bulk delete leads
+app.post("/api/leads/bulk-delete", async (req, res) => {
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids must be a non-empty array of strings" });
+    return;
+  }
+  await deleteLeadsBulk(ids);
   res.json({ success: true });
 });
 
